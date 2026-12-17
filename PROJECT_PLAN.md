@@ -32,19 +32,17 @@
                                                              [Amazon Polly -> S3 MP3]
 ```
 
-### AWS Services & Open-Source Tools Used
-1. **AWS SAM CLI** (`template.yaml`) — Infrastructure-as-Code for reproducible deployment.
-2. **AWS Lambda + API Gateway** — Serverless REST API and background monitor.
-3. **AWS Strands Agents** (AWS open-source agent framework) — Autonomous reasoning agent with tool-calling:
-   * `get_weather_forecast(lat, lon)` (uses free Open-Meteo API, no API key required)
-   * `compute_frost_risk(temp, dew_point, wind_speed, cloud_cover, crop)`
-   * `check_alert_history(plot_id, date)` (idempotency guard against duplicate alerts)
-   * `send_mitigation_alert(plot_id, severity, action_en, action_hi)`
-4. **Amazon EventBridge Scheduler** — Runs autonomous checks without user intervention.
-5. **Amazon DynamoDB** — Stores registered farm plots and alert history.
-6. **Amazon SNS** — Delivers real-time alerts (SMS / Email).
-7. **AWS Amplify** — Hosts the clean, mobile-first dashboard.
-8. *(Optional Stretch)* **Amazon Polly + S3** — Generates a downloadable Hindi/English voice advisory MP3.
+### AWS Open-Source & 100% Free Tools Used (Zero Paid Services)
+> Note: Winter Hacks explicitly scores **local/open-source AWS builds** equally with cloud deployments (*"We judge what you built, not what you spent"*). To guarantee **$0 cost**:
+
+1. **AWS SAM CLI** (`template.yaml`) — Infrastructure-as-Code, runnable locally via `sam local` or deployable to AWS Always Free Tier.
+2. **LocalStack** (listed in Winter Hacks' official Open Source toolbox) — Runs **Lambda, API Gateway, DynamoDB, EventBridge, and SNS** locally in Docker with **$0 AWS billing**.
+3. **AWS Strands Agents** (AWS open-source agent framework) — Powered by a **free LLM** (local **Ollama** like `llama3.2`/`qwen2.5`, or free-tier **Google Gemini / Groq API**) instead of paid Amazon Bedrock.
+4. **Open-Meteo Weather API** — 100% free, no API key required.
+5. **Free Alert Delivery** — **LocalStack SNS** + free **Email (SMTP)** or **ntfy.sh / Telegram Bot** (avoiding paid Amazon SNS SMS).
+6. **React + Vite Frontend** — Runs locally or deploys free on GitHub Pages / Vercel / AWS Free Tier Amplify.
+
+*(If you also want it live on AWS Free Tier without spending anything: Lambda [1M req/mo free], DynamoDB [25 GB Always Free], EventBridge, and SNS Email [1,000/mo free] all stay within Always Free limits—just avoid SMS, Bedrock, and NAT Gateways.)*
 
 ---
 

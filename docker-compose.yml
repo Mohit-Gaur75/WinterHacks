@@ -1,0 +1,12 @@
+services:
+  localstack:
+    image: localstack/localstack:latest
+    container_name: frostwatch-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=dynamodb,sns,lambda,apigateway,events
+      - DEFAULT_REGION=ap-south-1
+      - EAGER_SERVICE_LOADING=1
+    volumes:
+      - "./localstack_data:/var/lib/localstack"

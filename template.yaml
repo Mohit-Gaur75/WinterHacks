@@ -1,0 +1,113 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: FrostWatch - Autonomous Cold-Wave & Frost Action Agent (100% Free-Tier / LocalStack compatible)
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: python3.11
+    MemorySize: 256
+    Environment:
+      Variables:
+        PLOTS_TABLE: !Ref FrostWatchPlotsTable
+        ALERTS_TABLE: !Ref FrostWatchAlertsTable
+        ALERT_TOPIC_ARN: !Ref FrostAlertTopic
+
+Resources:
+  FrostWatchPlotsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: FrostWatchPlots
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: plotId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: plotId
+          KeyType: HASH
+
+  FrostWatchAlertsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: FrostWatchAlerts
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: plotId
+          AttributeType: S
+        - AttributeName: alertTimestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: plotId
+          KeyType: HASH
+        - AttributeName: alertTimestamp
+          KeyType: RANGE
+
+  FrostAlertTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: FrostWatchAlertsTopic
+
+  FrostWatchApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api_handler.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FrostWatchPlotsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FrostWatchAlertsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FrostAlertTopic.TopicName
+      Events:
+        GetPlots:
+          Type: Api
+          Properties:
+            Path: /plots
+            Method: get
+        CreatePlot:
+          Type: Api
+          Properties:
+            Path: /plots
+            Method: post
+        GetAlerts:
+          Type: Api
+          Properties:
+            Path: /alerts
+            Method: get
+        SimulateColdWave:
+          Type: Api
+          Properties:
+            Path: /simulate
+            Method: post
+
+  FrostWatchMonitorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: monitor_handler.lambda_handler
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FrostWatchPlotsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref FrostWatchAlertsTable
+        - SNSPublishMessagePolicy:
+            TopicName: !GetAtt FrostAlertTopic.TopicName
+      Events:
+        HourlyCheck:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 hour)
+            Name: FrostWatchHourlyCheck
+            Description: Autonomous hourly frost-risk check for registered plots
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod/"
+  PlotsTableName:
+    Value: !Ref FrostWatchPlotsTable
+  AlertsTableName:
+    Value: !Ref FrostWatchAlertsTable
+  AlertTopicArn:
+    Value: !Ref FrostAlertTopic
