@@ -1,0 +1,62 @@
+import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, Plot } from './types';
+
+const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.error || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export async function fetchPresets(): Promise<DistrictPreset[]> {
+  const data = await requestJson<{ presets: DistrictPreset[] }>('/presets');
+  return data.presets;
+}
+
+export async function fetchPlots(): Promise<Plot[]> {
+  const data = await requestJson<{ plots: Plot[] }>('/plots');
+  return data.plots;
+}
+
+export async function createPlot(payload: {
+  farmerName: string;
+  cropType: string;
+  locationName: string;
+  lat: number;
+  lon: number;
+  contact: string;
+  language: 'en' | 'hi';
+}): Promise<Plot> {
+  const data = await requestJson<{ plot: Plot }>('/plots', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.plot;
+}
+
+export async function fetchForecast(plotId: string): Promise<{
+  plot: Plot;
+  peak: HourlyPoint;
+  timeline: HourlyPoint[];
+}> {
+  return requestJson(`/forecast?plotId=${encodeURIComponent(plotId)}`);
+}
+
+export async function simulateColdWave(plotId: string): Promise<EvaluationResponse> {
+  return requestJson<EvaluationResponse>('/simulate', {
+    method: 'POST',
+    body: JSON.stringify({ plotId, forceAlert: true }),
+  });
+}
+
+export async function fetchAlerts(plotId?: string): Promise<AlertRecord[]> {
+  const q = plotId ? `?plotId=${encodeURIComponent(plotId)}` : '';
+  const data = await requestJson<{ alerts: AlertRecord[] }>(`/alerts${q}`);
+  return data.alerts;
+}
