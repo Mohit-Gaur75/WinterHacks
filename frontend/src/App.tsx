@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
+import { FrostCharts } from './components/FrostCharts';
 import {
   createPlot,
   deletePlot,
@@ -402,7 +403,8 @@ export function App() {
                     <strong>AWS Strands Agent:</strong> {agentSummary}
                   </div>
                 )}
-                <div className="timeline-grid">
+                <FrostCharts timeline={timeline} peak={peak} />
+                <div className="timeline-grid" style={{ marginTop: '0.9rem' }}>
                   {timeline.map((pt) => (
                     <div key={pt.time} className={`hour-box ${pt.time === peak.time ? 'peak-hour' : ''}`}>
                       <div><strong>{pt.time.slice(11, 16)}</strong></div>
