@@ -106,7 +106,11 @@ def lambda_handler(
             if owner_id and plot.get("ownerId") != owner_id:
                 return _response(403, {"error": "Forbidden: this plot belongs to another user"})
             points = fetch_overnight_forecast(float(plot["lat"]), float(plot["lon"]), hours=12)
-            assessed = assess_overnight_window(points, crop_type=plot.get("cropType", "potato"))
+            assessed = assess_overnight_window(
+                points,
+                crop_type=plot.get("cropType", "potato"),
+                growth_stage=plot.get("growthStage", "vegetative"),
+            )
             return _response(200, {"plot": plot, **assessed})
 
         if method == "POST" and path == "/simulate":
@@ -128,6 +132,18 @@ def lambda_handler(
                 force_alert=bool(body.get("forceAlert", True)),
             )
             return _response(200, result)
+
+        if method == "GET" and path == "/monitor/status":
+            return _response(
+                200,
+                {
+                    "active": True,
+                    "mode": "eventbridge-schedule",
+                    "lastRunAt": None,
+                    "checked": 0,
+                    "alertsSent": 0,
+                },
+            )
 
         if method == "POST" and path == "/monitor":
             body = _parse_body(event)

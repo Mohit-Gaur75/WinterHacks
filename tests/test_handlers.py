@@ -244,3 +244,12 @@ def test_multi_user_isolation_and_ownership_protection(monkeypatch):
     )["alerts"]
     assert len(alerts_a) == 1
     assert len(alerts_b) == 0
+
+
+@mock_aws
+def test_monitor_status_endpoint(monkeypatch):
+    db, notifier = _setup_aws(monkeypatch)
+    resp = api_handler({"httpMethod": "GET", "path": "/monitor/status"}, db=db, notifier=notifier)
+    assert resp["statusCode"] == 200
+    body = json.loads(resp["body"])
+    assert body["active"] is True

@@ -5,6 +5,7 @@ import {
   deletePlot,
   fetchAlerts,
   fetchForecast,
+  fetchMonitorStatus,
   fetchPlots,
   fetchPresets,
   generateWorkspaceId,
@@ -17,7 +18,7 @@ import {
   simulateColdWave,
   type SavedWorkspace,
 } from './api';
-import type { AlertRecord, CropType, DistrictPreset, HourlyPoint, Plot } from './types';
+import type { AlertRecord, CropType, DistrictPreset, HourlyPoint, MonitorStatus, Plot } from './types';
 
 export function App() {
   const formHeadingId = useId();
@@ -36,6 +37,7 @@ export function App() {
   const [workspaceInput, setWorkspaceInput] = useState<string>(() => getOwnerId());
   const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspace[]>(() => getSavedWorkspaces());
   const [switchOpen, setSwitchOpen] = useState<boolean>(false);
+  const [monitorStatus, setMonitorStatus] = useState<MonitorStatus | null>(null);
 
   // Form state
   const [farmerName, setFarmerName] = useState('');
@@ -94,6 +96,14 @@ export function App() {
 
   useEffect(() => {
     refreshAll().catch((err) => setStatusMsg(`Backend unreachable: ${err.message}`));
+    fetchMonitorStatus().then(setMonitorStatus).catch(() => {});
+
+    const timer = window.setInterval(() => {
+      fetchAlerts().then(setAlerts).catch(() => {});
+      fetchMonitorStatus().then(setMonitorStatus).catch(() => {});
+    }, 20000);
+
+    return () => window.clearInterval(timer);
   }, []);
 
   function applyPreset(p: DistrictPreset) {
@@ -244,6 +254,11 @@ export function App() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
           <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>Active Workspace ID:</span>
           <code className="workspace-badge">{ownerId}</code>
+          {monitorStatus?.active && (
+            <span className="pill" title="Autonomous background weather monitor">
+              Auto-Monitor: {monitorStatus.lastRunAt ? `Checked ${monitorStatus.lastRunAt.slice(11, 16)}` : 'Active'}
+            </span>
+          )}
         </div>
         <div className="workspace-controls">
           <button
@@ -386,12 +401,12 @@ export function App() {
               </div>
 
               <div className="form-field">
-                <label htmlFor="contact">Alert Contact (Email / ntfy)</label>
+                <label htmlFor="contact">Alert Contact (ntfy topic or Email)</label>
                 <input
                   id="contact"
                   name="contact"
                   type="text"
-                  placeholder="optional@example.com"
+                  placeholder="ntfy:ramesh-farm or farmer@example.com"
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                 />

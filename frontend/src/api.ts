@@ -1,4 +1,12 @@
-import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, MonitorSummary, Plot } from './types';
+import type {
+  AlertRecord,
+  DistrictPreset,
+  EvaluationResponse,
+  HourlyPoint,
+  MonitorStatus,
+  MonitorSummary,
+  Plot,
+} from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const OWNER_KEY = 'frostwatch_owner_id';
@@ -109,6 +117,10 @@ export async function runMonitorBatch(simulated = false): Promise<MonitorSummary
     method: 'POST',
     body: JSON.stringify({ simulated }),
   });
+}
+
+export async function fetchMonitorStatus(): Promise<MonitorStatus> {
+  return requestJson<MonitorStatus>('/monitor/status');
 }
 
 export async function fetchForecast(plotId: string): Promise<{

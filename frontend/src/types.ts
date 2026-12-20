@@ -74,3 +74,12 @@ export interface MonitorSummary {
   noActionNeeded: number;
   errors: Array<{ plotId?: string; error: string }>;
 }
+
+export interface MonitorStatus {
+  active: boolean;
+  mode: string;
+  intervalSeconds?: number;
+  lastRunAt: string | null;
+  checked: number;
+  alertsSent: number;
+}

@@ -46,6 +46,12 @@ def test_crop_sensitivity_potato_vs_wheat():
     assert potato["riskScore"] > wheat["riskScore"]
 
 
+def test_growth_stage_sensitivity_flowering_higher_risk():
+    veg = compute_frost_risk(4.5, 2.0, 3.0, 15.0, "mustard", growth_stage="vegetative")
+    flw = compute_frost_risk(4.5, 2.0, 3.0, 15.0, "mustard", growth_stage="flowering")
+    assert flw["riskScore"] > veg["riskScore"]
+
+
 def test_simulated_cold_wave_triggers_critical_peak():
     curve = generate_simulated_cold_wave()
     assert len(curve) == 12

@@ -73,6 +73,14 @@ CROP_PROFILES: dict[str, CropProfile] = {
 }
 
 
+STAGE_SENSITIVITY_OFFSET_C: dict[str, float] = {
+    "flowering": 0.8,
+    "seedling": 0.5,
+    "tuber": 0.2,
+    "vegetative": 0.0,
+}
+
+
 def get_crop_profile(crop_type: str) -> CropProfile:
     """Return the CropProfile for a crop key, defaulting to potato if unknown."""
     return CROP_PROFILES.get((crop_type or "potato").strip().lower(), CROP_PROFILES["potato"])
@@ -84,6 +92,7 @@ def compute_frost_risk(
     wind_kmh: float,
     cloud_cover_pct: float,
     crop_type: str = "potato",
+    growth_stage: str = "vegetative",
 ) -> dict[str, Any]:
     """Compute a 0–100 frost risk score and severity for a single hour's telemetry.
 
@@ -92,16 +101,20 @@ def compute_frost_risk(
     especially when the dew point is low (dry air cools rapidly overnight).
     """
     profile = get_crop_profile(crop_type)
+    stage_key = (growth_stage or "vegetative").strip().lower()
+    stage_offset = STAGE_SENSITIVITY_OFFSET_C.get(stage_key, 0.0)
+    critical_temp = profile.critical_temp_c + stage_offset
+    moderate_temp = profile.moderate_temp_c + stage_offset
 
     # 1. Temperature component (0–55 points)
-    if temp_c <= profile.critical_temp_c:
+    if temp_c <= critical_temp:
         temp_score = 55.0
-    elif temp_c <= profile.moderate_temp_c:
-        span = max(0.5, profile.moderate_temp_c - profile.critical_temp_c)
-        ratio = (profile.moderate_temp_c - temp_c) / span
+    elif temp_c <= moderate_temp:
+        span = max(0.5, moderate_temp - critical_temp)
+        ratio = (moderate_temp - temp_c) / span
         temp_score = 25.0 + ratio * 30.0
-    elif temp_c <= profile.moderate_temp_c + 3.0:
-        ratio = (profile.moderate_temp_c + 3.0 - temp_c) / 3.0
+    elif temp_c <= moderate_temp + 3.0:
+        ratio = (moderate_temp + 3.0 - temp_c) / 3.0
         temp_score = ratio * 20.0
     else:
         temp_score = 0.0
@@ -134,7 +147,7 @@ def compute_frost_risk(
 
     raw_score = temp_score + dew_score + wind_score + cloud_score
     # If temperature is warm (> moderate + 4°C), cap score low regardless of clear sky
-    if temp_c > profile.moderate_temp_c + 4.0:
+    if temp_c > moderate_temp + 4.0:
         raw_score = min(raw_score, 15.0)
 
     risk_score = int(round(max(0.0, min(100.0, raw_score))))
@@ -154,8 +167,8 @@ def compute_frost_risk(
         frost_type = "ADVECTION_COLD_WAVE"
 
     reasons: list[str] = []
-    if temp_c <= profile.moderate_temp_c:
-        reasons.append(f"Air temp {temp_c:.1f}°C is near/below {profile.name} threshold ({profile.critical_temp_c:.1f}°C).")
+    if temp_c <= moderate_temp:
+        reasons.append(f"Air temp {temp_c:.1f}°C is near/below {profile.name} ({stage_key}) threshold ({critical_temp:.1f}°C).")
     if dew_point_c <= 3.0:
         reasons.append(f"Low dew point ({dew_point_c:.1f}°C) increases rapid overnight cooling.")
     if wind_kmh <= 6.0 and cloud_cover_pct <= 35.0:
@@ -175,6 +188,7 @@ def compute_frost_risk(
 def assess_overnight_window(
     hourly_points: list[dict[str, Any]],
     crop_type: str = "potato",
+    growth_stage: str = "vegetative",
 ) -> dict[str, Any]:
     """Evaluate a sequence of hourly forecast dicts and return the peak risk + timeline."""
     if not hourly_points:
@@ -190,6 +204,7 @@ def assess_overnight_window(
             wind_kmh=float(pt["windKmh"]),
             cloud_cover_pct=float(pt["cloudCoverPct"]),
             crop_type=crop_type,
+            growth_stage=growth_stage,
         )
         enriched = {**pt, **assessment}
         timeline.append(enriched)

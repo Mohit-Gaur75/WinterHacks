@@ -61,7 +61,26 @@ def test_notifier_publishes_to_sns_and_ntfy(monkeypatch):
         res = notifier.send_alert(SAMPLE_PLOT, SAMPLE_ASSESSMENT, simulated=True)
 
     assert res["sns"].startswith("SENT:")
-    assert res["ntfy"] == "SENT"
+    assert res["ntfy"] == "SENT:frostwatch-demo-test"
     mock_post.assert_called_once()
     call_url = mock_post.call_args[0][0]
     assert call_url == "https://ntfy.sh/frostwatch-demo-test"
+
+
+@mock_aws
+def test_notifier_routes_to_per_plot_ntfy_contact(monkeypatch):
+    monkeypatch.delenv("SNS_ENDPOINT", raising=False)
+    monkeypatch.delenv("LOCALSTACK_ENDPOINT", raising=False)
+    os.environ["AWS_ACCESS_KEY_ID"] = "testing"
+    os.environ["AWS_SECRET_ACCESS_KEY"] = "testing"
+
+    mock_resp = MagicMock()
+    mock_resp.raise_for_status.return_value = None
+
+    plot_with_ntfy = {**SAMPLE_PLOT, "contact": "ntfy:ramesh-agra-farm"}
+    with patch("backend.notifier.requests.post", return_value=mock_resp) as mock_post:
+        notifier = FrostNotifier(region_name="ap-south-1")
+        res = notifier.send_alert(plot_with_ntfy, SAMPLE_ASSESSMENT)
+
+    assert res["ntfy"] == "SENT:ramesh-agra-farm"
+    assert mock_post.call_args[0][0] == "https://ntfy.sh/ramesh-agra-farm"

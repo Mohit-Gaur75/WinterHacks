@@ -25,9 +25,13 @@ def get_plot_weather_tool(lat: float, lon: float, simulated: bool = False) -> li
 
 
 @tool
-def assess_frost_window_tool(hourly_points: list[dict[str, Any]], crop_type: str) -> dict[str, Any]:
+def assess_frost_window_tool(
+    hourly_points: list[dict[str, Any]],
+    crop_type: str,
+    growth_stage: str = "vegetative",
+) -> dict[str, Any]:
     """Score each overnight hour for radiation/advection frost risk and find the peak risk hour."""
-    return assess_overnight_window(hourly_points, crop_type=crop_type)
+    return assess_overnight_window(hourly_points, crop_type=crop_type, growth_stage=growth_stage)
 
 
 def _try_strands_llm_summary(plot: dict[str, Any], peak: dict[str, Any], decision: str) -> str | None:
@@ -103,7 +107,11 @@ def evaluate_plot(
         lon=float(plot["lon"]),
         simulated=simulated,
     )
-    assessed = assess_frost_window_tool(hourly_points=hourly_points, crop_type=plot.get("cropType", "potato"))
+    assessed = assess_frost_window_tool(
+        hourly_points=hourly_points,
+        crop_type=plot.get("cropType", "potato"),
+        growth_stage=plot.get("growthStage", "vegetative"),
+    )
     peak = assessed["peak"]
 
     now_ist = datetime.now(IST)
