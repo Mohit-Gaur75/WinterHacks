@@ -140,3 +140,107 @@ def test_monitor_handler_batch_execution(monkeypatch):
     summary2 = monitor_handler({"simulated": True}, db=db, notifier=notifier)
     assert summary2["skippedDuplicate"] == 2
     assert summary2["alertsSent"] == 0
+
+
+@mock_aws
+def test_multi_user_isolation_and_ownership_protection(monkeypatch):
+    db, notifier = _setup_aws(monkeypatch)
+
+    # User A creates a plot
+    resp_a = api_handler(
+        {
+            "httpMethod": "POST",
+            "path": "/plots",
+            "headers": {"X-Owner-Id": "user-a"},
+            "body": json.dumps(
+                {
+                    "farmerName": "User A",
+                    "cropType": "potato",
+                    "locationName": "Ludhiana, Punjab",
+                    "lat": 30.901,
+                    "lon": 75.8573,
+                }
+            ),
+        },
+        db=db,
+        notifier=notifier,
+    )
+    plot_a = json.loads(resp_a["body"])["plot"]["plotId"]
+
+    # User B creates a plot
+    resp_b = api_handler(
+        {
+            "httpMethod": "POST",
+            "path": "/plots",
+            "headers": {"X-Owner-Id": "user-b"},
+            "body": json.dumps(
+                {
+                    "farmerName": "User B",
+                    "cropType": "mustard",
+                    "locationName": "Agra, UP",
+                    "lat": 27.1767,
+                    "lon": 78.0081,
+                }
+            ),
+        },
+        db=db,
+        notifier=notifier,
+    )
+    plot_b = json.loads(resp_b["body"])["plot"]["plotId"]
+
+    # Each user only sees their own plot
+    plots_a = json.loads(
+        api_handler({"httpMethod": "GET", "path": "/plots", "headers": {"X-Owner-Id": "user-a"}}, db=db, notifier=notifier)["body"]
+    )["plots"]
+    plots_b = json.loads(
+        api_handler({"httpMethod": "GET", "path": "/plots", "headers": {"X-Owner-Id": "user-b"}}, db=db, notifier=notifier)["body"]
+    )["plots"]
+    assert [p["plotId"] for p in plots_a] == [plot_a]
+    assert [p["plotId"] for p in plots_b] == [plot_b]
+
+    # User B cannot simulate or delete User A's plot (403 Forbidden)
+    sim_forbidden = api_handler(
+        {
+            "httpMethod": "POST",
+            "path": "/simulate",
+            "headers": {"X-Owner-Id": "user-b"},
+            "body": json.dumps({"plotId": plot_a}),
+        },
+        db=db,
+        notifier=notifier,
+    )
+    assert sim_forbidden["statusCode"] == 403
+
+    del_forbidden = api_handler(
+        {
+            "httpMethod": "DELETE",
+            "path": "/plots",
+            "headers": {"X-Owner-Id": "user-b"},
+            "queryStringParameters": {"plotId": plot_a},
+        },
+        db=db,
+        notifier=notifier,
+    )
+    assert del_forbidden["statusCode"] == 403
+
+    # User A simulates their own plot; User B's alert feed stays empty
+    sim_ok = api_handler(
+        {
+            "httpMethod": "POST",
+            "path": "/simulate",
+            "headers": {"X-Owner-Id": "user-a"},
+            "body": json.dumps({"plotId": plot_a}),
+        },
+        db=db,
+        notifier=notifier,
+    )
+    assert sim_ok["statusCode"] == 200
+
+    alerts_a = json.loads(
+        api_handler({"httpMethod": "GET", "path": "/alerts", "headers": {"X-Owner-Id": "user-a"}}, db=db, notifier=notifier)["body"]
+    )["alerts"]
+    alerts_b = json.loads(
+        api_handler({"httpMethod": "GET", "path": "/alerts", "headers": {"X-Owner-Id": "user-b"}}, db=db, notifier=notifier)["body"]
+    )["alerts"]
+    assert len(alerts_a) == 1
+    assert len(alerts_b) == 0

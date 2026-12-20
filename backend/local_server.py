@@ -93,6 +93,7 @@ def _init_backends() -> tuple[FrostWatchDB, FrostNotifier, object | None]:
     if not db.list_plots():
         db.create_plot(
             {
+                "ownerId": "demo-farmer",
                 "farmerName": "Harpreet Singh",
                 "cropType": "potato",
                 "locationName": "Ludhiana, Punjab",

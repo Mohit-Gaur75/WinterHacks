@@ -25,7 +25,7 @@ CORS_HEADERS = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Allow-Headers": "Content-Type,Authorization,X-Owner-Id",
 }
 
 
@@ -44,6 +44,13 @@ def _parse_body(event: dict[str, Any]) -> dict[str, Any]:
     if isinstance(raw, dict):
         return raw
     return json.loads(raw)
+
+
+def _get_owner_id(event: dict[str, Any], body: dict[str, Any] | None = None) -> str | None:
+    query = event.get("queryStringParameters") or {}
+    headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
+    val = query.get("ownerId") or (body or {}).get("ownerId") or headers.get("x-owner-id")
+    return str(val).strip() if val else None
 
 
 def lambda_handler(
@@ -68,7 +75,8 @@ def lambda_handler(
             return _response(200, {"presets": DISTRICT_PRESETS})
 
         if method == "GET" and path == "/plots":
-            return _response(200, {"plots": active_db.list_plots()})
+            owner_id = _get_owner_id(event)
+            return _response(200, {"plots": active_db.list_plots(owner_id=owner_id)})
 
         if method == "POST" and path == "/plots":
             body = _parse_body(event)
@@ -76,12 +84,16 @@ def lambda_handler(
             missing = [k for k in required if body.get(k) in (None, "")]
             if missing:
                 return _response(400, {"error": f"Missing required fields: {', '.join(missing)}"})
+            owner_id = _get_owner_id(event, body)
+            if owner_id:
+                body["ownerId"] = owner_id
             plot = active_db.create_plot(body)
             return _response(201, {"plot": plot})
 
         if method == "GET" and path == "/alerts":
             plot_id = query.get("plotId")
-            return _response(200, {"alerts": active_db.list_alerts(plot_id=plot_id)})
+            owner_id = _get_owner_id(event)
+            return _response(200, {"alerts": active_db.list_alerts(plot_id=plot_id, owner_id=owner_id)})
 
         if method == "GET" and path == "/forecast":
             plot_id = query.get("plotId")
@@ -90,6 +102,9 @@ def lambda_handler(
             plot = active_db.get_plot(plot_id)
             if not plot:
                 return _response(404, {"error": "Plot not found"})
+            owner_id = _get_owner_id(event)
+            if owner_id and plot.get("ownerId") != owner_id:
+                return _response(403, {"error": "Forbidden: this plot belongs to another user"})
             points = fetch_overnight_forecast(float(plot["lat"]), float(plot["lon"]), hours=12)
             assessed = assess_overnight_window(points, crop_type=plot.get("cropType", "potato"))
             return _response(200, {"plot": plot, **assessed})
@@ -102,6 +117,9 @@ def lambda_handler(
             plot = active_db.get_plot(plot_id)
             if not plot:
                 return _response(404, {"error": "Plot not found"})
+            owner_id = _get_owner_id(event, body)
+            if owner_id and plot.get("ownerId") != owner_id:
+                return _response(403, {"error": "Forbidden: this plot belongs to another user"})
             result = evaluate_plot(
                 plot=plot,
                 db=active_db,
@@ -113,8 +131,9 @@ def lambda_handler(
 
         if method == "POST" and path == "/monitor":
             body = _parse_body(event)
+            owner_id = _get_owner_id(event, body)
             summary = run_monitor_batch(
-                {"simulated": bool(body.get("simulated", False))},
+                {"simulated": bool(body.get("simulated", False)), "ownerId": owner_id},
                 db=active_db,
                 notifier=active_notifier,
             )
@@ -124,12 +143,15 @@ def lambda_handler(
             plot_id = query.get("plotId")
             if not plot_id:
                 return _response(400, {"error": "plotId query parameter is required"})
-            deleted = active_db.delete_plot(plot_id)
+            owner_id = _get_owner_id(event)
+            deleted = active_db.delete_plot(plot_id, owner_id=owner_id)
             if not deleted:
                 return _response(404, {"error": "Plot not found"})
             return _response(200, {"deleted": True, "plotId": plot_id})
 
         return _response(404, {"error": f"Route not found: {method} {path}"})
+    except PermissionError as exc:
+        return _response(403, {"error": str(exc)})
     except json.JSONDecodeError:
         return _response(400, {"error": "Invalid JSON body"})
     except Exception as exc:

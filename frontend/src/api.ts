@@ -1,10 +1,29 @@
 import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, MonitorSummary, Plot } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+const OWNER_KEY = 'frostwatch_owner_id';
+
+export function getOwnerId(): string {
+  let id = localStorage.getItem(OWNER_KEY);
+  if (!id) {
+    id = `farmer-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(OWNER_KEY, id);
+  }
+  return id;
+}
+
+export function setOwnerId(id: string): string {
+  const cleaned = id.trim() || `farmer-${Math.random().toString(36).slice(2, 8)}`;
+  localStorage.setItem(OWNER_KEY, cleaned);
+  return cleaned;
+}
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Owner-Id': getOwnerId(),
+    },
     ...init,
   });
   const text = await res.text();

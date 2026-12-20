@@ -89,6 +89,7 @@ class FrostWatchDB:
         plot_id = payload.get("plotId") or str(uuid.uuid4())
         item = {
             "plotId": plot_id,
+            "ownerId": (payload.get("ownerId") or "public").strip(),
             "farmerName": payload["farmerName"],
             "cropType": payload["cropType"].strip().lower(),
             "growthStage": payload.get("growthStage", "vegetative"),
@@ -103,11 +104,14 @@ class FrostWatchDB:
         table.put_item(Item=_to_dynamodb_safe(item))
         return item
 
-    def list_plots(self) -> list[dict[str, Any]]:
-        """Return all registered plots."""
+    def list_plots(self, owner_id: str | None = None) -> list[dict[str, Any]]:
+        """Return registered plots, optionally scoped to a single ownerId."""
         table = self.dynamodb.Table(self.plots_table_name)
         resp = table.scan()
-        return [_from_dynamodb(item) for item in resp.get("Items", [])]
+        items = [_from_dynamodb(item) for item in resp.get("Items", [])]
+        if owner_id:
+            items = [item for item in items if item.get("ownerId") == owner_id]
+        return items
 
     def get_plot(self, plot_id: str) -> dict[str, Any] | None:
         """Fetch a single plot by ID."""
@@ -116,11 +120,13 @@ class FrostWatchDB:
         item = resp.get("Item")
         return _from_dynamodb(item) if item else None
 
-    def delete_plot(self, plot_id: str) -> bool:
-        """Delete a plot by ID. Returns True if it existed."""
+    def delete_plot(self, plot_id: str, owner_id: str | None = None) -> bool:
+        """Delete a plot by ID, enforcing owner_id if provided. Returns True if it existed."""
         existing = self.get_plot(plot_id)
         if not existing:
             return False
+        if owner_id and existing.get("ownerId") != owner_id:
+            raise PermissionError("Forbidden: this plot belongs to another user.")
         table = self.dynamodb.Table(self.plots_table_name)
         table.delete_item(Key={"plotId": plot_id})
         return True
@@ -140,6 +146,7 @@ class FrostWatchDB:
         now_ist = datetime.now(IST)
         record = {
             "plotId": alert["plotId"],
+            "ownerId": alert.get("ownerId", "public"),
             "alertTimestamp": alert.get("alertTimestamp") or now_ist.isoformat(),
             "dateKey": alert.get("dateKey") or now_ist.strftime("%Y-%m-%d"),
             "locationName": alert.get("locationName", ""),
@@ -160,13 +167,16 @@ class FrostWatchDB:
         table.put_item(Item=_to_dynamodb_safe(record))
         return record
 
-    def list_alerts(self, plot_id: str | None = None) -> list[dict[str, Any]]:
-        """List alerts, optionally filtered by plot_id, newest first."""
+    def list_alerts(self, plot_id: str | None = None, owner_id: str | None = None) -> list[dict[str, Any]]:
+        """List alerts, optionally filtered by plot_id and/or owner_id, newest first."""
         table = self.dynamodb.Table(self.alerts_table_name)
         if plot_id:
             resp = table.query(KeyConditionExpression=Key("plotId").eq(plot_id), ScanIndexForward=False)
-            return [_from_dynamodb(item) for item in resp.get("Items", [])]
-        resp = table.scan()
-        items = [_from_dynamodb(item) for item in resp.get("Items", [])]
-        items.sort(key=lambda x: x.get("alertTimestamp", ""), reverse=True)
+            items = [_from_dynamodb(item) for item in resp.get("Items", [])]
+        else:
+            resp = table.scan()
+            items = [_from_dynamodb(item) for item in resp.get("Items", [])]
+            items.sort(key=lambda x: x.get("alertTimestamp", ""), reverse=True)
+        if owner_id:
+            items = [item for item in items if item.get("ownerId") == owner_id]
         return items

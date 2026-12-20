@@ -20,8 +20,9 @@ def lambda_handler(
     active_db = db or FrostWatchDB()
     active_notifier = notifier or FrostNotifier()
     simulated = bool(event.get("simulated", False))
+    owner_id = event.get("ownerId") or None
 
-    plots = active_db.list_plots()
+    plots = active_db.list_plots(owner_id=owner_id)
     summary = {
         "checked": len(plots),
         "alertsSent": 0,

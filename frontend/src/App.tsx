@@ -6,7 +6,9 @@ import {
   fetchForecast,
   fetchPlots,
   fetchPresets,
+  getOwnerId,
   runMonitorBatch,
+  setOwnerId,
   simulateColdWave,
 } from './api';
 import type { AlertRecord, CropType, DistrictPreset, HourlyPoint, Plot } from './types';
@@ -22,6 +24,8 @@ export function App() {
   const [agentSummary, setAgentSummary] = useState<string>('');
   const [statusMsg, setStatusMsg] = useState<string>('Ready. Register a farm plot or simulate a cold wave.');
   const [busy, setBusy] = useState<boolean>(false);
+  const [ownerId, setOwnerIdState] = useState<string>(() => getOwnerId());
+  const [workspaceInput, setWorkspaceInput] = useState<string>(() => getOwnerId());
 
   // Form state
   const [farmerName, setFarmerName] = useState('');
@@ -41,8 +45,21 @@ export function App() {
     setPresets(presetList);
     setPlots(plotList);
     setAlerts(alertList);
-    if (plotList.length > 0 && !selectedPlotId) {
-      setSelectedPlotId(plotList[0].plotId);
+    setSelectedPlotId(plotList[0]?.plotId || '');
+  }
+
+  async function switchWorkspace(nextId: string) {
+    const saved = setOwnerId(nextId);
+    setOwnerIdState(saved);
+    setWorkspaceInput(saved);
+    setPeak(null);
+    setTimeline([]);
+    setAgentSummary('');
+    try {
+      await refreshAll();
+      setStatusMsg(`Switched to isolated workspace: ${saved}`);
+    } catch (err) {
+      setStatusMsg(`Backend unreachable: ${(err as Error).message}`);
     }
   }
 
@@ -168,9 +185,36 @@ export function App() {
         <div className="badge-row">
           <span className="pill">AWS Strands Agents</span>
           <span className="pill">DynamoDB + SNS + EventBridge</span>
-          <span className="pill">100% Free-Tier Stack</span>
+          <span className="pill">Workspace: {ownerId}</span>
         </div>
       </header>
+
+      <div className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', padding: '0.85rem 1rem' }}>
+        <label htmlFor="workspaceInput" style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+          Farmer Workspace ID (Multi-Device Isolation):
+        </label>
+        <input
+          id="workspaceInput"
+          type="text"
+          value={workspaceInput}
+          onChange={(e) => setWorkspaceInput(e.target.value)}
+          style={{ minHeight: '40px', padding: '0.35rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
+        />
+        <button type="button" className="btn" style={{ minHeight: '40px' }} onClick={() => switchWorkspace(workspaceInput)}>
+          Switch ID
+        </button>
+        <button type="button" className="btn" style={{ minHeight: '40px' }} onClick={() => switchWorkspace('demo-farmer')}>
+          Demo Workspace
+        </button>
+        <button
+          type="button"
+          className="btn"
+          style={{ minHeight: '40px' }}
+          onClick={() => switchWorkspace(`farmer-${Math.random().toString(36).slice(2, 8)}`)}
+        >
+          New Private ID
+        </button>
+      </div>
 
       <div className="status-banner" role="status" aria-live="polite">
         {statusMsg}

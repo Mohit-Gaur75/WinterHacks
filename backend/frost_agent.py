@@ -126,6 +126,7 @@ def evaluate_plot(
         db.record_alert(
             {
                 "plotId": plot["plotId"],
+                "ownerId": plot.get("ownerId", "public"),
                 "dateKey": date_key,
                 "locationName": plot.get("locationName", ""),
                 "cropType": plot.get("cropType", "potato"),
