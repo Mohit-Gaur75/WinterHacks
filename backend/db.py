@@ -116,6 +116,15 @@ class FrostWatchDB:
         item = resp.get("Item")
         return _from_dynamodb(item) if item else None
 
+    def delete_plot(self, plot_id: str) -> bool:
+        """Delete a plot by ID. Returns True if it existed."""
+        existing = self.get_plot(plot_id)
+        if not existing:
+            return False
+        table = self.dynamodb.Table(self.plots_table_name)
+        table.delete_item(Key={"plotId": plot_id})
+        return True
+
     def has_alert_for_date(self, plot_id: str, date_key: str, severity: str | None = None) -> bool:
         """Check if an alert was already recorded for this plot on `date_key` (idempotency)."""
         table = self.dynamodb.Table(self.alerts_table_name)

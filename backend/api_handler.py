@@ -7,9 +7,10 @@ from typing import Any
 
 from backend.db import FrostWatchDB
 from backend.frost_agent import evaluate_plot
+from backend.frost_math import assess_overnight_window
+from backend.monitor_handler import lambda_handler as run_monitor_batch
 from backend.notifier import FrostNotifier
 from backend.weather_client import fetch_overnight_forecast
-from backend.frost_math import assess_overnight_window
 
 DISTRICT_PRESETS = [
     {"locationName": "Ludhiana, Punjab", "lat": 30.9010, "lon": 75.8573, "defaultCrop": "potato"},
@@ -23,7 +24,7 @@ DISTRICT_PRESETS = [
 CORS_HEADERS = {
     "Content-Type": "application/json",
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
 }
 
@@ -109,6 +110,24 @@ def lambda_handler(
                 force_alert=bool(body.get("forceAlert", True)),
             )
             return _response(200, result)
+
+        if method == "POST" and path == "/monitor":
+            body = _parse_body(event)
+            summary = run_monitor_batch(
+                {"simulated": bool(body.get("simulated", False))},
+                db=active_db,
+                notifier=active_notifier,
+            )
+            return _response(200, summary)
+
+        if method == "DELETE" and path == "/plots":
+            plot_id = query.get("plotId")
+            if not plot_id:
+                return _response(400, {"error": "plotId query parameter is required"})
+            deleted = active_db.delete_plot(plot_id)
+            if not deleted:
+                return _response(404, {"error": "Plot not found"})
+            return _response(200, {"deleted": True, "plotId": plot_id})
 
         return _response(404, {"error": f"Route not found: {method} {path}"})
     except json.JSONDecodeError:

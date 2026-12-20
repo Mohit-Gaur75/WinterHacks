@@ -49,6 +49,9 @@ class _LocalApiHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         self._dispatch("POST")
 
+    def do_DELETE(self) -> None:
+        self._dispatch("DELETE")
+
     def do_OPTIONS(self) -> None:
         self._dispatch("OPTIONS")
 

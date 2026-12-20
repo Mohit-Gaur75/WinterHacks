@@ -89,6 +89,25 @@ def test_api_plots_presets_and_simulate_flow(monkeypatch):
     assert alerts_resp["statusCode"] == 200
     assert len(json.loads(alerts_resp["body"])["alerts"]) == 1
 
+    # 6. Monitor batch endpoint (deduplicates already-alerted plot)
+    mon_resp = api_handler(
+        {"httpMethod": "POST", "path": "/monitor", "body": json.dumps({"simulated": True})},
+        db=db,
+        notifier=notifier,
+    )
+    assert mon_resp["statusCode"] == 200
+    assert json.loads(mon_resp["body"])["skippedDuplicate"] == 1
+
+    # 7. Delete plot
+    del_resp = api_handler(
+        {"httpMethod": "DELETE", "path": "/plots", "queryStringParameters": {"plotId": plot_id}},
+        db=db,
+        notifier=notifier,
+    )
+    assert del_resp["statusCode"] == 200
+    assert json.loads(del_resp["body"])["deleted"] is True
+    assert db.get_plot(plot_id) is None
+
 
 @mock_aws
 def test_monitor_handler_batch_execution(monkeypatch):

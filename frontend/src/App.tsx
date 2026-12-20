@@ -1,10 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import {
   createPlot,
+  deletePlot,
   fetchAlerts,
   fetchForecast,
   fetchPlots,
   fetchPresets,
+  runMonitorBatch,
   simulateColdWave,
 } from './api';
 import type { AlertRecord, CropType, DistrictPreset, HourlyPoint, Plot } from './types';
@@ -27,6 +29,7 @@ export function App() {
   const [lat, setLat] = useState('30.9010');
   const [lon, setLon] = useState('75.8573');
   const [cropType, setCropType] = useState<CropType>('potato');
+  const [growthStage, setGrowthStage] = useState('vegetative');
   const [contact, setContact] = useState('');
 
   async function refreshAll() {
@@ -61,6 +64,7 @@ export function App() {
       const plot = await createPlot({
         farmerName: farmerName.trim(),
         cropType,
+        growthStage,
         locationName: locationName.trim(),
         lat: Number(lat),
         lon: Number(lon),
@@ -78,6 +82,40 @@ export function App() {
       setAgentSummary('Live 12-hour Open-Meteo overnight frost forecast loaded.');
     } catch (err) {
       setStatusMsg(`Error: ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunMonitor() {
+    setBusy(true);
+    try {
+      const summary = await runMonitorBatch(false);
+      setAlerts(await fetchAlerts());
+      setStatusMsg(
+        `EventBridge Monitor checked ${summary.checked} plot(s): ${summary.alertsSent} alert(s) sent, ${summary.skippedDuplicate} duplicate(s) skipped, ${summary.noActionNeeded} safe.`
+      );
+    } catch (err) {
+      setStatusMsg(`Monitor error: ${(err as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeletePlot(plotId: string, name: string) {
+    setBusy(true);
+    try {
+      await deletePlot(plotId);
+      const updated = await fetchPlots();
+      setPlots(updated);
+      if (selectedPlotId === plotId) {
+        setSelectedPlotId(updated[0]?.plotId || '');
+        setPeak(null);
+        setTimeline([]);
+      }
+      setStatusMsg(`Removed plot for ${name}.`);
+    } catch (err) {
+      setStatusMsg(`Delete error: ${(err as Error).message}`);
     } finally {
       setBusy(false);
     }
@@ -197,6 +235,21 @@ export function App() {
               </div>
 
               <div className="form-field">
+                <label htmlFor="growthStage">Crop Growth Stage</label>
+                <select
+                  id="growthStage"
+                  name="growthStage"
+                  value={growthStage}
+                  onChange={(e) => setGrowthStage(e.target.value)}
+                >
+                  <option value="seedling">Seedling / Emergence</option>
+                  <option value="vegetative">Vegetative</option>
+                  <option value="flowering">Flowering / Podding (Frost Sensitive)</option>
+                  <option value="tuber">Tuber Bulking</option>
+                </select>
+              </div>
+
+              <div className="form-field">
                 <label htmlFor="contact">Alert Contact (Email / ntfy)</label>
                 <input
                   id="contact"
@@ -215,7 +268,17 @@ export function App() {
           </div>
 
           <div className="card">
-            <h2>Registered Plots ({plots.length})</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+              <h2 style={{ margin: 0 }}>Registered Plots ({plots.length})</h2>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || plots.length === 0}
+                onClick={handleRunMonitor}
+              >
+                Run EventBridge Check
+              </button>
+            </div>
             {plots.length === 0 ? (
               <p className="muted">No plots yet. Register one above to start monitoring.</p>
             ) : (
@@ -224,7 +287,7 @@ export function App() {
                   key={p.plotId}
                   className={`plot-item ${selectedPlotId === p.plotId ? 'selected' : ''}`}
                 >
-                  <strong>{p.farmerName}</strong> &middot; <span className="muted">{p.cropType}</span>
+                  <strong>{p.farmerName}</strong> &middot; <span className="muted">{p.cropType} ({p.growthStage || 'vegetative'})</span>
                   <div className="muted">{p.locationName} ({p.lat.toFixed(2)}, {p.lon.toFixed(2)})</div>
                   <div className="plot-actions">
                     <button
@@ -242,6 +305,14 @@ export function App() {
                       onClick={() => handleSimulateColdWave(p.plotId)}
                     >
                       Simulate Cold Wave
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={busy}
+                      onClick={() => handleDeletePlot(p.plotId, p.farmerName)}
+                    >
+                      Delete
                     </button>
                   </div>
                 </div>
@@ -275,8 +346,14 @@ export function App() {
                       <div><strong>{pt.time.slice(11, 16)}</strong></div>
                       <div>{pt.tempC.toFixed(1)}&deg;C (Dew {pt.dewPointC.toFixed(1)}&deg;C)</div>
                       <div>Wind {pt.windKmh.toFixed(1)} km/h</div>
-                      <div style={{ marginTop: '0.25rem' }}>
-                        <span className={`severity-badge sev-${pt.severity}`}>{pt.riskScore}</span>
+                      <div className="risk-bar-track" aria-hidden="true">
+                        <div
+                          className={`risk-bar-fill sev-${pt.severity}`}
+                          style={{ width: `${pt.riskScore}%` }}
+                        />
+                      </div>
+                      <div>
+                        <span className={`severity-badge sev-${pt.severity}`}>Risk {pt.riskScore}</span>
                       </div>
                     </div>
                   ))}

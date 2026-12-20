@@ -66,3 +66,11 @@ export interface EvaluationResponse {
   agentSummary: string;
   delivery?: { sns?: string; ntfy?: string } | null;
 }
+
+export interface MonitorSummary {
+  checked: number;
+  alertsSent: number;
+  skippedDuplicate: number;
+  noActionNeeded: number;
+  errors: Array<{ plotId?: string; error: string }>;
+}

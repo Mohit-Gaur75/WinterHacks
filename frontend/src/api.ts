@@ -1,4 +1,4 @@
-import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, Plot } from './types';
+import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, MonitorSummary, Plot } from './types';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 
@@ -27,6 +27,7 @@ export async function fetchPlots(): Promise<Plot[]> {
 export async function createPlot(payload: {
   farmerName: string;
   cropType: string;
+  growthStage: string;
   locationName: string;
   lat: number;
   lon: number;
@@ -38,6 +39,19 @@ export async function createPlot(payload: {
     body: JSON.stringify(payload),
   });
   return data.plot;
+}
+
+export async function deletePlot(plotId: string): Promise<void> {
+  await requestJson(`/plots?plotId=${encodeURIComponent(plotId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function runMonitorBatch(simulated = false): Promise<MonitorSummary> {
+  return requestJson<MonitorSummary>('/monitor', {
+    method: 'POST',
+    body: JSON.stringify({ simulated }),
+  });
 }
 
 export async function fetchForecast(plotId: string): Promise<{

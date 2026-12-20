@@ -70,15 +70,35 @@ Resources:
           Properties:
             Path: /plots
             Method: post
+        DeletePlot:
+          Type: Api
+          Properties:
+            Path: /plots
+            Method: delete
         GetAlerts:
           Type: Api
           Properties:
             Path: /alerts
             Method: get
+        GetForecast:
+          Type: Api
+          Properties:
+            Path: /forecast
+            Method: get
+        GetPresets:
+          Type: Api
+          Properties:
+            Path: /presets
+            Method: get
         SimulateColdWave:
           Type: Api
           Properties:
             Path: /simulate
+            Method: post
+        RunMonitor:
+          Type: Api
+          Properties:
+            Path: /monitor
             Method: post
 
   FrostWatchMonitorFunction:
