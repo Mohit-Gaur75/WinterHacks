@@ -57,7 +57,20 @@ export function App() {
     setPresets(presetList);
     setPlots(plotList);
     setAlerts(alertList);
-    setSelectedPlotId(plotList[0]?.plotId || '');
+    const firstId = plotList[0]?.plotId || '';
+    setSelectedPlotId(firstId);
+    if (firstId) {
+      try {
+        const fc = await fetchForecast(firstId);
+        setPeak(fc.peak);
+        setTimeline(fc.timeline);
+        setAgentSummary(
+          `Live Open-Meteo forecast for ${fc.plot.locationName}: peak risk ${fc.peak.riskScore}/100 (${fc.peak.severity}).`
+        );
+      } catch {
+        // Ignore transient forecast error on initial load
+      }
+    }
   }
 
   async function switchWorkspace(nextId: string) {
@@ -476,7 +489,34 @@ export function App() {
           <div className="card">
             <h2>Overnight Frost Risk Timeline</h2>
             {!peak ? (
-              <p className="muted">Select a plot and click &ldquo;Live Forecast&rdquo; or &ldquo;Simulate Cold Wave&rdquo;.</p>
+              <div className="empty-hero">
+                <p className="muted" style={{ marginTop: 0 }}>
+                  Register a plot on the left (or click <strong>Demo Workspace</strong>) to load live 12-hour temperature curves, risk distribution charts, and hourly frost scoring.
+                </p>
+                <div className="crop-ref-grid">
+                  <div className="crop-ref-card">
+                    <strong>Potato (आलू)</strong>
+                    <span className="muted">Critical &le; 2.0&deg;C</span>
+                  </div>
+                  <div className="crop-ref-card">
+                    <strong>Peas (मटर)</strong>
+                    <span className="muted">Critical &le; 1.8&deg;C</span>
+                  </div>
+                  <div className="crop-ref-card">
+                    <strong>Mustard (सरसों)</strong>
+                    <span className="muted">Critical &le; 1.5&deg;C</span>
+                  </div>
+                  <div className="crop-ref-card">
+                    <strong>Wheat (गेहूं)</strong>
+                    <span className="muted">Critical &le; 0.5&deg;C</span>
+                  </div>
+                </div>
+                <div className="pipeline-steps">
+                  <div className="pipeline-step"><strong>1. Live Telemetry</strong><span>Open-Meteo Temp, Dew Point &amp; Wind</span></div>
+                  <div className="pipeline-step"><strong>2. AWS Strands Agent</strong><span>Crop &amp; Growth-Stage Risk Reasoning</span></div>
+                  <div className="pipeline-step"><strong>3. Bilingual Alert</strong><span>SNS + ntfy.sh Prevention (EN / HI)</span></div>
+                </div>
+              </div>
             ) : (
               <>
                 <div className="kpi-grid">
