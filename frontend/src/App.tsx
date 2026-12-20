@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { FrostCharts } from './components/FrostCharts';
 import {
   createPlot,
@@ -7,15 +7,22 @@ import {
   fetchForecast,
   fetchPlots,
   fetchPresets,
+  generateWorkspaceId,
   getOwnerId,
+  getSavedWorkspaces,
+  removeSavedWorkspace,
   runMonitorBatch,
+  saveWorkspaceEntry,
   setOwnerId,
   simulateColdWave,
+  type SavedWorkspace,
 } from './api';
 import type { AlertRecord, CropType, DistrictPreset, HourlyPoint, Plot } from './types';
 
 export function App() {
   const formHeadingId = useId();
+  const switchPanelId = useId();
+  const farmerInputRef = useRef<HTMLInputElement | null>(null);
   const [presets, setPresets] = useState<DistrictPreset[]>([]);
   const [plots, setPlots] = useState<Plot[]>([]);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
@@ -27,6 +34,8 @@ export function App() {
   const [busy, setBusy] = useState<boolean>(false);
   const [ownerId, setOwnerIdState] = useState<string>(() => getOwnerId());
   const [workspaceInput, setWorkspaceInput] = useState<string>(() => getOwnerId());
+  const [savedWorkspaces, setSavedWorkspaces] = useState<SavedWorkspace[]>(() => getSavedWorkspaces());
+  const [switchOpen, setSwitchOpen] = useState<boolean>(false);
 
   // Form state
   const [farmerName, setFarmerName] = useState('');
@@ -53,15 +62,34 @@ export function App() {
     const saved = setOwnerId(nextId);
     setOwnerIdState(saved);
     setWorkspaceInput(saved);
+    setSwitchOpen(false);
     setPeak(null);
     setTimeline([]);
     setAgentSummary('');
     try {
       await refreshAll();
-      setStatusMsg(`Switched to isolated workspace: ${saved}`);
+      setStatusMsg(`Switched to workspace: ${saved}`);
     } catch (err) {
       setStatusMsg(`Backend unreachable: ${(err as Error).message}`);
     }
+  }
+
+  async function startNewPrivateWorkspace() {
+    const freshId = generateWorkspaceId('ws');
+    const saved = setOwnerId(freshId);
+    setOwnerIdState(saved);
+    setWorkspaceInput(saved);
+    setSwitchOpen(false);
+    setPlots([]);
+    setAlerts([]);
+    setSelectedPlotId('');
+    setPeak(null);
+    setTimeline([]);
+    setAgentSummary('');
+    setFarmerName('');
+    setContact('');
+    setStatusMsg(`New private workspace (${saved}) ready. Fill in the form to register a new plot.`);
+    setTimeout(() => farmerInputRef.current?.focus(), 0);
   }
 
   useEffect(() => {
@@ -79,6 +107,15 @@ export function App() {
     e.preventDefault();
     setBusy(true);
     try {
+      // Assign a unique Workspace ID for each newly registered plot
+      let plotWorkspaceId = ownerId;
+      if (plots.length > 0 || ownerId === 'demo-farmer') {
+        plotWorkspaceId = generateWorkspaceId('ws');
+        setOwnerId(plotWorkspaceId);
+        setOwnerIdState(plotWorkspaceId);
+        setWorkspaceInput(plotWorkspaceId);
+      }
+
       const plot = await createPlot({
         farmerName: farmerName.trim(),
         cropType,
@@ -89,12 +126,24 @@ export function App() {
         contact: contact.trim(),
         language: 'hi',
       });
+      const updatedWorkspaces = saveWorkspaceEntry(
+        plotWorkspaceId,
+        `${plot.farmerName} · ${plot.cropType} (${plot.locationName})`
+      );
+      setSavedWorkspaces(updatedWorkspaces);
       setFarmerName('');
       setContact('');
       setSelectedPlotId(plot.plotId);
-      setStatusMsg(`Registered plot for ${plot.farmerName} in ${plot.locationName}.`);
-      const [plotList, forecast] = await Promise.all([fetchPlots(), fetchForecast(plot.plotId)]);
+      setStatusMsg(
+        `Registered plot for ${plot.farmerName} under Workspace ID ${plotWorkspaceId}. Use "Switch ID" anytime to view all your plots.`
+      );
+      const [plotList, alertList, forecast] = await Promise.all([
+        fetchPlots(),
+        fetchAlerts(),
+        fetchForecast(plot.plotId),
+      ]);
       setPlots(plotList);
+      setAlerts(alertList);
       setPeak(forecast.peak);
       setTimeline(forecast.timeline);
       setAgentSummary('Live 12-hour Open-Meteo overnight frost forecast loaded.');
@@ -126,6 +175,9 @@ export function App() {
       await deletePlot(plotId);
       const updated = await fetchPlots();
       setPlots(updated);
+      if (updated.length === 0) {
+        setSavedWorkspaces(removeSavedWorkspace(ownerId));
+      }
       if (selectedPlotId === plotId) {
         setSelectedPlotId(updated[0]?.plotId || '');
         setPeak(null);
@@ -189,32 +241,71 @@ export function App() {
       </header>
 
       <div className="workspace-bar">
-        <label htmlFor="workspaceInput" style={{ fontWeight: 600, fontSize: '0.88rem' }}>
-          Farmer Workspace ID (Multi-Device Isolation):
-        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>Active Workspace ID:</span>
+          <code className="workspace-badge">{ownerId}</code>
+        </div>
         <div className="workspace-controls">
-          <input
-            id="workspaceInput"
-            type="text"
-            className="workspace-input"
-            value={workspaceInput}
-            onChange={(e) => setWorkspaceInput(e.target.value)}
-          />
-          <button type="button" className="btn btn-sm" onClick={() => switchWorkspace(workspaceInput)}>
-            Switch ID
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-expanded={switchOpen}
+            aria-controls={switchPanelId}
+            onClick={() => setSwitchOpen((v) => !v)}
+          >
+            Switch ID ({savedWorkspaces.length})
           </button>
           <button type="button" className="btn btn-sm" onClick={() => switchWorkspace('demo-farmer')}>
             Demo Workspace
           </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => switchWorkspace(`farmer-${Math.random().toString(36).slice(2, 8)}`)}
-          >
-            New Private ID
+          <button type="button" className="btn btn-sm btn-primary-outline" onClick={startNewPrivateWorkspace}>
+            + New Private ID
           </button>
         </div>
       </div>
+
+      {switchOpen && (
+        <div id={switchPanelId} className="card switch-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
+            <strong>Your Registered Plot Workspaces</strong>
+            <span className="muted">Tap any workspace ID below to view its plot, forecast, and alerts</span>
+          </div>
+
+          {savedWorkspaces.length === 0 ? (
+            <p className="muted" style={{ margin: '0 0 0.75rem' }}>
+              No custom plots registered on this device yet. Register a plot or click &ldquo;+ New Private ID&rdquo; to create one.
+            </p>
+          ) : (
+            <div className="workspace-list">
+              {savedWorkspaces.map((ws) => (
+                <button
+                  key={ws.workspaceId}
+                  type="button"
+                  className={`workspace-item ${ws.workspaceId === ownerId ? 'active' : ''}`}
+                  onClick={() => switchWorkspace(ws.workspaceId)}
+                >
+                  <code>{ws.workspaceId}</code>
+                  <span>{ws.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="workspace-manual-row">
+            <label htmlFor="workspaceInput" className="muted">Or enter a Workspace ID from another device:</label>
+            <input
+              id="workspaceInput"
+              type="text"
+              className="workspace-input"
+              value={workspaceInput}
+              onChange={(e) => setWorkspaceInput(e.target.value)}
+            />
+            <button type="button" className="btn btn-sm" onClick={() => switchWorkspace(workspaceInput)}>
+              Load ID
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="status-banner" role="status" aria-live="polite">
         {statusMsg}
@@ -241,6 +332,7 @@ export function App() {
               <div className="form-field">
                 <label htmlFor="farmerName">Farmer Name</label>
                 <input
+                  ref={farmerInputRef}
                   id="farmerName"
                   name="farmerName"
                   type="text"

@@ -2,20 +2,54 @@ import type { AlertRecord, DistrictPreset, EvaluationResponse, HourlyPoint, Moni
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
 const OWNER_KEY = 'frostwatch_owner_id';
+const WORKSPACES_KEY = 'frostwatch_workspaces';
+
+export interface SavedWorkspace {
+  workspaceId: string;
+  label: string;
+}
+
+export function generateWorkspaceId(prefix = 'ws'): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}
 
 export function getOwnerId(): string {
   let id = localStorage.getItem(OWNER_KEY);
   if (!id) {
-    id = `farmer-${Math.random().toString(36).slice(2, 8)}`;
+    id = generateWorkspaceId('ws');
     localStorage.setItem(OWNER_KEY, id);
   }
   return id;
 }
 
 export function setOwnerId(id: string): string {
-  const cleaned = id.trim() || `farmer-${Math.random().toString(36).slice(2, 8)}`;
+  const cleaned = id.trim() || generateWorkspaceId('ws');
   localStorage.setItem(OWNER_KEY, cleaned);
   return cleaned;
+}
+
+export function getSavedWorkspaces(): SavedWorkspace[] {
+  try {
+    const raw = localStorage.getItem(WORKSPACES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveWorkspaceEntry(workspaceId: string, label: string): SavedWorkspace[] {
+  const existing = getSavedWorkspaces().filter((w) => w.workspaceId !== workspaceId);
+  const updated = [{ workspaceId, label }, ...existing];
+  localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
+  return updated;
+}
+
+export function removeSavedWorkspace(workspaceId: string): SavedWorkspace[] {
+  const updated = getSavedWorkspaces().filter((w) => w.workspaceId !== workspaceId);
+  localStorage.setItem(WORKSPACES_KEY, JSON.stringify(updated));
+  return updated;
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
