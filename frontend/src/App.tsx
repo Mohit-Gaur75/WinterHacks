@@ -186,11 +186,6 @@ export function App() {
             Autonomous Cold-Wave &amp; Radiation Frost Action Agent for North Indian Farmers
           </p>
         </div>
-        <div className="badge-row">
-          <span className="pill">AWS Strands Agents</span>
-          <span className="pill">DynamoDB + SNS + EventBridge</span>
-          <span className="pill">100% Free-Tier Stack</span>
-        </div>
       </header>
 
       <div className="workspace-bar">
