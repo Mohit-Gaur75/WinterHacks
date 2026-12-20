@@ -7,7 +7,11 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { 'Content-Type': 'application/json' },
     ...init,
   });
-  const data = await res.json();
+  const text = await res.text();
+  if (!text) {
+    throw new Error('Backend server is not running on port 8000. Start it with: .\\.venv\\Scripts\\python.exe -m backend.local_server');
+  }
+  const data = JSON.parse(text);
   if (!res.ok) {
     throw new Error(data?.error || `Request failed (${res.status})`);
   }
