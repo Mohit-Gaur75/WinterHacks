@@ -177,7 +177,10 @@ export function App() {
     <div className="app-shell">
       <header className="header">
         <div>
-          <h1>FrostWatch</h1>
+          <h1 className="brand-title">
+            <span className="brand-icon" aria-hidden="true">❄</span>
+            FrostWatch
+          </h1>
           <p className="subtitle">
             Autonomous Cold-Wave &amp; Radiation Frost Action Agent for North Indian Farmers
           </p>
@@ -185,35 +188,36 @@ export function App() {
         <div className="badge-row">
           <span className="pill">AWS Strands Agents</span>
           <span className="pill">DynamoDB + SNS + EventBridge</span>
-          <span className="pill">Workspace: {ownerId}</span>
+          <span className="pill">100% Free-Tier Stack</span>
         </div>
       </header>
 
-      <div className="card" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', padding: '0.85rem 1rem' }}>
-        <label htmlFor="workspaceInput" style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+      <div className="workspace-bar">
+        <label htmlFor="workspaceInput" style={{ fontWeight: 600, fontSize: '0.88rem' }}>
           Farmer Workspace ID (Multi-Device Isolation):
         </label>
-        <input
-          id="workspaceInput"
-          type="text"
-          value={workspaceInput}
-          onChange={(e) => setWorkspaceInput(e.target.value)}
-          style={{ minHeight: '40px', padding: '0.35rem 0.65rem', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)' }}
-        />
-        <button type="button" className="btn" style={{ minHeight: '40px' }} onClick={() => switchWorkspace(workspaceInput)}>
-          Switch ID
-        </button>
-        <button type="button" className="btn" style={{ minHeight: '40px' }} onClick={() => switchWorkspace('demo-farmer')}>
-          Demo Workspace
-        </button>
-        <button
-          type="button"
-          className="btn"
-          style={{ minHeight: '40px' }}
-          onClick={() => switchWorkspace(`farmer-${Math.random().toString(36).slice(2, 8)}`)}
-        >
-          New Private ID
-        </button>
+        <div className="workspace-controls">
+          <input
+            id="workspaceInput"
+            type="text"
+            className="workspace-input"
+            value={workspaceInput}
+            onChange={(e) => setWorkspaceInput(e.target.value)}
+          />
+          <button type="button" className="btn btn-sm" onClick={() => switchWorkspace(workspaceInput)}>
+            Switch ID
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => switchWorkspace('demo-farmer')}>
+            Demo Workspace
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => switchWorkspace(`farmer-${Math.random().toString(36).slice(2, 8)}`)}
+          >
+            New Private ID
+          </button>
+        </div>
       </div>
 
       <div className="status-banner" role="status" aria-live="polite">
@@ -336,7 +340,7 @@ export function App() {
                   <div className="plot-actions">
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-sm"
                       disabled={busy}
                       onClick={() => handleLiveForecast(p.plotId)}
                     >
@@ -344,7 +348,7 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      className="btn btn-danger"
+                      className="btn btn-sm btn-danger"
                       disabled={busy}
                       onClick={() => handleSimulateColdWave(p.plotId)}
                     >
@@ -352,7 +356,7 @@ export function App() {
                     </button>
                     <button
                       type="button"
-                      className="btn"
+                      className="btn btn-sm"
                       disabled={busy}
                       onClick={() => handleDeletePlot(p.plotId, p.farmerName)}
                     >
@@ -372,21 +376,35 @@ export function App() {
               <p className="muted">Select a plot and click &ldquo;Live Forecast&rdquo; or &ldquo;Simulate Cold Wave&rdquo;.</p>
             ) : (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                  <span className={`severity-badge sev-${peak.severity}`}>{peak.severity}</span>
-                  <strong>Peak Risk: {peak.riskScore}/100</strong>
-                  <span className="muted">
-                    at {peak.time.replace('T', ' ')} &middot; {peak.tempC.toFixed(1)}&deg;C &middot; Dew {peak.dewPointC.toFixed(1)}&deg;C &middot; Wind {peak.windKmh.toFixed(1)} km/h
-                  </span>
+                <div className="kpi-grid">
+                  <div className="kpi-box">
+                    <div className="kpi-label">Peak Risk</div>
+                    <div className="kpi-value">
+                      {peak.riskScore}/100{' '}
+                      <span className={`severity-badge sev-${peak.severity}`}>{peak.severity}</span>
+                    </div>
+                  </div>
+                  <div className="kpi-box">
+                    <div className="kpi-label">Min Temp</div>
+                    <div className="kpi-value">{peak.tempC.toFixed(1)}&deg;C</div>
+                  </div>
+                  <div className="kpi-box">
+                    <div className="kpi-label">Dew Point</div>
+                    <div className="kpi-value">{peak.dewPointC.toFixed(1)}&deg;C</div>
+                  </div>
+                  <div className="kpi-box">
+                    <div className="kpi-label">Wind ({peak.time.slice(11, 16)})</div>
+                    <div className="kpi-value">{peak.windKmh.toFixed(1)} km/h</div>
+                  </div>
                 </div>
                 {agentSummary && (
-                  <p style={{ marginBlock: '0.75rem 0' }}>
-                    <strong>Strands Agent:</strong> {agentSummary}
-                  </p>
+                  <div className="agent-box">
+                    <strong>AWS Strands Agent:</strong> {agentSummary}
+                  </div>
                 )}
                 <div className="timeline-grid">
                   {timeline.map((pt) => (
-                    <div key={pt.time} className="hour-box">
+                    <div key={pt.time} className={`hour-box ${pt.time === peak.time ? 'peak-hour' : ''}`}>
                       <div><strong>{pt.time.slice(11, 16)}</strong></div>
                       <div>{pt.tempC.toFixed(1)}&deg;C (Dew {pt.dewPointC.toFixed(1)}&deg;C)</div>
                       <div>Wind {pt.windKmh.toFixed(1)} km/h</div>
@@ -412,7 +430,7 @@ export function App() {
               <p className="muted">No frost alerts dispatched yet. Click &ldquo;Simulate Cold Wave&rdquo; to test the full pipeline.</p>
             ) : (
               alerts.map((a) => (
-                <article key={`${a.plotId}-${a.alertTimestamp}`} className="alert-card">
+                <article key={`${a.plotId}-${a.alertTimestamp}`} className={`alert-card alert-${a.severity}`}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                     <div>
                       <span className={`severity-badge sev-${a.severity}`}>{a.severity}</span>{' '}
@@ -422,17 +440,17 @@ export function App() {
                       {a.simulated ? 'Simulated Demo' : 'Live'} &middot; Score {a.riskScore}/100
                     </span>
                   </div>
-                  {a.agentSummary && <p style={{ margin: '0.6rem 0' }}>{a.agentSummary}</p>}
-                  <div style={{ display: 'grid', gap: '0.5rem', marginTop: '0.5rem' }}>
-                    <div>
-                      <strong>Actions (EN):</strong>
-                      <ul style={{ margin: '0.25rem 0', paddingInlineStart: '1.25rem' }}>
+                  {a.agentSummary && <p style={{ margin: '0.6rem 0 0' }}>{a.agentSummary}</p>}
+                  <div className="bilingual-grid">
+                    <div className="lang-box">
+                      <strong>Actions (EN)</strong>
+                      <ul style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.15rem' }}>
                         {a.actionsEn.map((act, i) => <li key={i}>{act}</li>)}
                       </ul>
                     </div>
-                    <div>
-                      <strong>सुझाव (HI):</strong>
-                      <ul style={{ margin: '0.25rem 0', paddingInlineStart: '1.25rem' }}>
+                    <div className="lang-box">
+                      <strong>सुझाव (HI)</strong>
+                      <ul style={{ margin: '0.35rem 0 0', paddingInlineStart: '1.15rem' }}>
                         {a.actionsHi.map((act, i) => <li key={i}>{act}</li>)}
                       </ul>
                     </div>
